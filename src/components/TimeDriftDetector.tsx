@@ -1,3 +1,4 @@
+import Papa from "papaparse";
 import prettyMilliseconds from "pretty-ms";
 import React, { useState } from "react";
 import useTimeDrift from "../hooks/useTimeDrift";
@@ -60,6 +61,45 @@ const TimeDriftDetector: React.FC = () => {
   const handleCancelEdit = () => {
     setEditingId(null);
     setEditingNote("");
+  };
+
+  const handleExport = () => {
+    // Prepare data for CSV export
+    const data = driftEntries.map((entry, index) => {
+      const prevEntry = driftEntries[index - 1];
+      const driftChange = prevEntry ? entry.drift - prevEntry.drift : "";
+
+      return {
+        "#": driftEntries.length - index,
+        "Performance Time (Raw)": formatTime(entry.performanceTime),
+        "Performance Time (Floored)": formatTime(entry.performanceTimeRounded),
+        "Date.now()": formatTime(entry.dateTime),
+        "Drift (ms)": entry.drift,
+        "Drift Change (ms)": driftChange,
+        "Time Origin":
+          entry.timeOrigin !== undefined ? formatTime(entry.timeOrigin) : "N/A",
+        "Page ID": entry.sessionId || "N/A",
+        "bfcache Instance ID": entry.pageInstanceId || "N/A",
+        Note: entry.note || "",
+      };
+    });
+
+    // Convert to CSV using papaparse
+    const csv = Papa.unparse(data);
+
+    // Create download link
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute(
+      "download",
+      `time-drift-entries-${new Date().toISOString()}.csv`
+    );
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // Group entries by sessionId, then by pageInstanceId
@@ -193,13 +233,22 @@ const TimeDriftDetector: React.FC = () => {
                 <span className="ml-2 text-sm text-gray-500">(Loading...)</span>
               )}
             </h2>
-            <button
-              onClick={clearEntries}
-              disabled={isLoading}
-              className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Clear Entries
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={handleExport}
+                disabled={isLoading || driftEntries.length === 0}
+                className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Export CSV
+              </button>
+              <button
+                onClick={clearEntries}
+                disabled={isLoading}
+                className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Clear Entries
+              </button>
+            </div>
           </div>
 
           {isLoading ? (
